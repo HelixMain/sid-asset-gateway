@@ -1,0 +1,19 @@
+{
+  "name": "sid-asset-gateway",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "SID asset gateway: Blossom media distribution + Walrus durable archival behind one interface with an explicit addressing mapping layer.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.0.0"
+  }
+}
