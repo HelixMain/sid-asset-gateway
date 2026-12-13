@@ -99,7 +99,9 @@ export class AssetGateway {
     const envelopeHash = sha256Hex(envelopeBytes);
 
     const targets: AssetBackend[] = this.redundant ? [...this.backends] : [this.backendNamed(primary)];
-    targets.sort((a, b) => (a.name === primary ? -1 : b.name === primary ? 1 : 0));
+    // Canonical location order (blossom before walrus) regardless of route;
+    // retrieve() re-orders by route/preference when reading.
+    targets.sort((a, b) => a.name.localeCompare(b.name));
 
     const locations: StoredBlob[] = [];
     for (const backend of targets) {

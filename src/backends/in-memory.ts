@@ -10,9 +10,11 @@ export class InMemoryBackend implements AssetBackend {
   private readonly blobs = new Map<string, Uint8Array>();
   private readonly expiries = new Map<string, number>();
   readonly name: BackendName;
+  private readonly now: () => number;
 
-  constructor(name: BackendName) {
+  constructor(name: BackendName, now?: () => number) {
     this.name = name;
+    this.now = now ?? (() => Math.floor(Date.now() / 1000));
   }
 
   private addressOf(bytes: Uint8Array): string {
@@ -45,7 +47,7 @@ export class InMemoryBackend implements AssetBackend {
 
   async renew(address: string, additionalEpochs: number): Promise<{ expiresAt: number }> {
     if (!this.blobs.has(address)) throw new Error(`${this.name}: blob not found: ${address}`);
-    const base = this.expiries.get(address) ?? Math.floor(Date.now() / 1000);
+    const base = this.expiries.get(address) ?? this.now();
     const expiresAt = base + additionalEpochs * 86400;
     this.expiries.set(address, expiresAt);
     return { expiresAt };

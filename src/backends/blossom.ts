@@ -35,7 +35,7 @@ export class BlossomBackend implements AssetBackend {
   async put(bytes: Uint8Array): Promise<StoredBlob> {
     const localHash = sha256Hex(bytes);
     const form = new FormData();
-    form.append("file", new Blob([bytes], { type: "application/octet-stream" }), "asset.bin");
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }), "asset.bin");
     const response = await this.fetchImpl(`${this.server}/upload`, {
       method: "POST",
       body: form,

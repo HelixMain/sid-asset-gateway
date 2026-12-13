@@ -36,7 +36,7 @@ export interface AssetManifestEntry {
 }
 
 /** Field names that must never appear anywhere in a manifest entry. */
-const FORBIDDEN_FIELD = /(secret|password|passphrase|token|api[_-]?key|private[_-]?key|credential|mnemonic|seed)/i;
+const FORBIDDEN_FIELD = /(secret|password|passphrase|token|api[_-]?key|private[_-]?key|credential|mnemonic|seed|\bkey\b)/i;
 
 export function buildManifestEntry(ref: AssetRef): AssetManifestEntry {
   const entry: AssetManifestEntry = {

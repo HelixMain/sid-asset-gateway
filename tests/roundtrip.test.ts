@@ -41,8 +41,8 @@ function makeGateway(): {
   key: Uint8Array;
 } {
   const { provider, key } = makeKeyProvider();
-  const blossom = new InMemoryBackend("blossom");
-  const walrus = new InMemoryBackend("walrus");
+  const blossom = new InMemoryBackend("blossom", () => 1_700_000_000);
+  const walrus = new InMemoryBackend("walrus", () => 1_700_000_000);
   const gateway = new AssetGateway({
     backends: [blossom, walrus],
     keyProvider: provider,
@@ -147,7 +147,8 @@ test("recovery: retrieval survives losing one backend, fails loudly when both ar
     const backend = location.backend === "blossom" ? blossom : walrus;
     backend.delete(location.address);
   }
-  await assert.rejects(() => gateway.retrieve(ref), /retrieval failed on every location — blossom:.*walrus:/);
+  // retrieve() tries the routed primary (walrus for this class) first, then blossom.
+  await assert.rejects(() => gateway.retrieve(ref), /retrieval failed on every location — walrus:.*blossom:/);
 });
 
 test("tampered storage is detected by the stored-hash check", async () => {
@@ -174,7 +175,9 @@ test("tampered storage is detected by the stored-hash check", async () => {
   assert.equal(result.source, "blossom");
   assert.deepEqual(result.plaintext, PLAINTEXT);
 
-  // Primary tampered too: fallback recovers, and both-tampered fails.
+  // Primary tampered too (Walrus restored first): fallback recovers.
+  // Both-tampered failure is covered by the next test.
+  walrus.corrupt(walrusLocation.address, original);
   const blossomLocation = ref.mapping.locations.find((l) => l.backend === "blossom")!;
   const bOriginal = await blossom.get(blossomLocation.address);
   const bTampered = new Uint8Array(bOriginal);
@@ -184,6 +187,18 @@ test("tampered storage is detected by the stored-hash check", async () => {
   const fallback = await gateway.retrieve(ref, { from: "walrus" });
   assert.equal(fallback.source, "walrus");
   assert.deepEqual(fallback.plaintext, PLAINTEXT);
+});
+
+test("both backends tampered: retrieval fails loudly", async () => {
+  const { gateway, blossom, walrus } = makeGateway();
+  const { ref } = await gateway.store({ assetClass: "video", plaintext: PLAINTEXT });
+  for (const backend of [blossom, walrus]) {
+    const loc = ref.mapping.locations.find((l) => l.backend === backend.name)!;
+    const tampered = new Uint8Array(await backend.get(loc.address));
+    tampered[0] = tampered[0]! ^ 0xff;
+    backend.corrupt(loc.address, tampered);
+  }
+  await assert.rejects(() => gateway.retrieve(ref), /retrieval failed on every location/);
 });
 
 test("manifest entry from a real store never contains key material", async () => {
