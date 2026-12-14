@@ -54,7 +54,7 @@ test("secret-shaped field names are refused at any depth", () => {
 });
 
 test("PEM key material in a value is refused", () => {
-  const pem = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
+  const pem = "-----BEGIN PRIVATE KEY-----\nnot-a-real-key\n-----END PRIVATE KEY-----";
   assert.throws(() => assertNoSecrets({ note: pem }), /key material/);
 });
 
@@ -87,7 +87,7 @@ test("a plain 'seed' is still refused; the documented samplerSeed exemption is n
   assert.throws(
     () =>
       assertNoSecrets(
-        { samplerSeed: 42, note: "-----BEGIN PRIVATE KEY-----\nx\n" },
+        { samplerSeed: 42, note: "-----BEGIN PRIVATE KEY-----\nnot-a-real-key\n" },
         "$",
         { allow: ["samplerSeed"] },
       ),
