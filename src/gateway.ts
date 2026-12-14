@@ -60,6 +60,46 @@ export interface RenewResult {
 
 export class GatewayError extends Error {}
 
+/** Reference schemes a key identifier may use. A value never does. */
+const KEY_REF_SCHEMES = ["vault:", "env:", "kms:", "file:"] as const;
+/** Prefixes that announce a literal credential, not a name for one. */
+const LITERAL_CREDENTIAL_PREFIXES = ["sk-", "pk-", "ghp_", "glpat-", "xoxb-", "xoxp-", "AKIA", "Bearer "];
+const REFERENCE_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
+
+/**
+ * A `keyId` names a key; it never is one. Refuse a literal value by name (the
+ * field, not the value — a value must never be echoed into an error or a log).
+ */
+export function assertKeyReference(keyId: string): void {
+  if (typeof keyId !== "string" || keyId.length === 0) {
+    throw new GatewayError("gateway keyId must be a non-empty reference such as 'vault:<path>'");
+  }
+  if (/\s/.test(keyId)) {
+    throw new GatewayError("gateway keyId must be a single reference token, not a key value");
+  }
+  if (!REFERENCE_SHAPE.test(keyId)) {
+    throw new GatewayError(
+      "gateway keyId must be a reference (letters, digits, '.', '_', ':', '/', '-'; max 200)",
+    );
+  }
+  const scheme = KEY_REF_SCHEMES.find((prefix) => keyId.startsWith(prefix));
+  if (!scheme) {
+    for (const prefix of LITERAL_CREDENTIAL_PREFIXES) {
+      if (keyId.startsWith(prefix)) {
+        throw new GatewayError(
+          "gateway keyId looks like a literal credential; pass a reference such as 'vault:<path>'",
+        );
+      }
+    }
+    // A 32-byte key is 64 hex or ~44 base64 characters: a value, not a name.
+    if (/^[0-9a-fA-F]{64}$/.test(keyId) || /^[A-Za-z0-9+/_-]{43,44}={0,2}$/.test(keyId)) {
+      throw new GatewayError(
+        "gateway keyId looks like raw key material; pass a reference such as 'vault:<path>'",
+      );
+    }
+  }
+}
+
 export class AssetGateway {
   private readonly backends: readonly AssetBackend[];
   private readonly keyProvider: KeyProvider;
@@ -70,6 +110,7 @@ export class AssetGateway {
 
   constructor(config: GatewayConfig) {
     if (config.backends.length === 0) throw new GatewayError("at least one backend is required");
+    assertKeyReference(config.keyId);
     this.backends = config.backends;
     this.keyProvider = config.keyProvider;
     this.keyId = config.keyId;
