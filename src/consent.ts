@@ -17,6 +17,7 @@
  * so the attachment can be audited against the exact consent text.
  */
 
+import type { AuditEntry, AuditLog } from "./audit.ts";
 import { createHash } from "node:crypto";
 import type { AssetRef } from "./types.ts";
 
@@ -76,6 +77,12 @@ export interface AttachInput {
 }
 
 export interface ConsentGateConfig {
+  /**
+   * Append-only decision log. With a log present every attach is recorded
+   * (allow or refuse) before the ledger changes; an unwritable log refuses the
+   * attach instead of performing it unlogged.
+   */
+  readonly audit?: AuditLog;
   /** Clock in epoch seconds; injectable for tests. */
   readonly now?: () => number;
 }
@@ -174,10 +181,17 @@ export function validateConsent(
  */
 export class ConsentGate {
   private readonly now: () => number;
+  private readonly audit: AuditLog | null;
   private readonly bySid = new Map<string, Map<string, ReferenceImageAttachment>>();
 
   constructor(config: ConsentGateConfig = {}) {
     this.now = config.now ?? (() => Math.floor(Date.now() / 1000));
+    this.audit = config.audit ?? null;
+  }
+
+  /** Append a decision; a write failure propagates so the action is refused. */
+  private record(entry: Omit<AuditEntry, "seq" | "at">): void {
+    this.audit?.append(entry);
   }
 
   /** Attach one image to a SID. Rejects when consent is missing or invalid. */
@@ -191,7 +205,22 @@ export class ConsentGate {
     }
 
     const now = this.now();
-    validateConsent(input.consent, { sidId: input.sidId, scope: input.scope, now });
+    try {
+      validateConsent(input.consent, { sidId: input.sidId, scope: input.scope, now });
+    } catch (error) {
+      if (error instanceof ConsentError) {
+        this.record({
+          decision: "refuse",
+          code: "consent.refused",
+          surface: "ConsentGate.attach",
+          actor: null,
+          sid: input.sidId,
+          tenant: null,
+          note: error.message,
+        });
+      }
+      throw error;
+    }
 
     const consent = input.consent as ConsentRecord;
     const attachment: ReferenceImageAttachment = {
@@ -205,6 +234,17 @@ export class ConsentGate {
       consentId: consent.consentId ?? consentHash(consent),
       attachedAt: now,
     };
+
+    // Record the allow before the ledger changes: unlogged means not done.
+    this.record({
+      decision: "allow",
+      code: "consent.attached",
+      surface: "ConsentGate.attach",
+      actor: consent.grantedBy ?? null,
+      sid: input.sidId,
+      tenant: null,
+      note: `scope ${input.scope}`,
+    });
 
     const existing = this.bySid.get(input.sidId) ?? new Map();
     existing.set(attachment.assetId, attachment);

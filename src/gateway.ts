@@ -1,3 +1,4 @@
+import type { AuditLog } from "./audit.ts";
 import { randomUUID } from "node:crypto";
 import { bytesToEnvelope, decrypt, encrypt, envelopeToBytes, sha256Hex } from "./crypto.ts";
 import { buildMapping, locationFor, routeFor } from "./mapping.ts";
@@ -29,6 +30,8 @@ export interface GatewayConfig {
   readonly defaultDurationDays?: number;
   /** Store the ciphertext on every configured backend (default true). */
   readonly redundant?: boolean;
+  /** Append-only decision log; a refused keyId is recorded before it throws. */
+  readonly audit?: AuditLog;
 }
 
 export interface StoreInput {
@@ -70,7 +73,7 @@ const REFERENCE_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
  * A `keyId` names a key; it never is one. Refuse a literal value by name (the
  * field, not the value — a value must never be echoed into an error or a log).
  */
-export function assertKeyReference(keyId: string): void {
+export function assertKeyReference(keyId: string, audit?: AuditLog | null): void {
   if (typeof keyId !== "string" || keyId.length === 0) {
     throw new GatewayError("gateway keyId must be a non-empty reference such as 'vault:<path>'");
   }
@@ -110,7 +113,22 @@ export class AssetGateway {
 
   constructor(config: GatewayConfig) {
     if (config.backends.length === 0) throw new GatewayError("at least one backend is required");
-    assertKeyReference(config.keyId);
+    try {
+      assertKeyReference(config.keyId, config.audit ?? null);
+    } catch (error) {
+      if (config.audit) {
+        config.audit.append({
+          decision: "refuse",
+          code: "key-ref.refused",
+          surface: "AssetGateway.constructor",
+          actor: null,
+          sid: null,
+          tenant: null,
+          note: error instanceof GatewayError ? error.message : "keyId refused",
+        });
+      }
+      throw error;
+    }
     this.backends = config.backends;
     this.keyProvider = config.keyProvider;
     this.keyId = config.keyId;

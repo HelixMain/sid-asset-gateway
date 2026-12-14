@@ -14,6 +14,10 @@ this map is honest about which checks exist and which cannot exist here.
 | 5 | `ConsentGate.list` | `src/consent.ts:216` | per-SID ledger: another SID sees an empty set, a refused attach leaves no entry, `list` returns a copy | `tests/authz.test.ts` "another SID's consent authorises nothing…" |
 | 6 | every refusal | `src/consent.ts` messages | the error names the reason and the SID subject; it never prints `grantedBy` or the consent text | same test asserts the authorising party is absent |
 
+| 7 | `ConsentGate.attach` | `src/consent.ts` `record()`, `src/audit.ts` | every allow/refuse appended once (`consent.attached`, `consent.refused`) with the sid; unwritable log refuses the attach, ledger unchanged | `tests/audit.test.ts` "an unwritable log refuses the attach..." |
+| 8 | `AssetGateway` constructor | `src/gateway.ts` | a refused `keyId` is logged as `key-ref.refused` by name, value never written | "a refused keyId is logged by name..." |
+| 9 | listing | `src/audit.ts` `read()`, `scripts/audit-log.mjs` | owner-only: read the JSONL file with the filesystem rights granted to the caller; no write verb | "the owner-only listing is the log file plus the CLI" |
+
 ## Unauthenticated by absence (named, not invented)
 
 - **No tenant model.** There is no company/tenant id in the gateway, so a
