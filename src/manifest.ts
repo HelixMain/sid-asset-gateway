@@ -66,8 +66,20 @@ export function buildManifestEntry(ref: AssetRef): AssetManifestEntry {
   return entry;
 }
 
-/** Deep check: no forbidden field names, no PEM key blocks, anywhere. */
-export function assertNoSecrets(value: unknown, path = "$"): void {
+/**
+ * Deep check: no forbidden field names, no PEM key blocks, anywhere.
+ *
+ * `opts.allow` names documented non-secret fields that would otherwise trip the
+ * broad `/seed/` rule — today only `samplerSeed`, a diffusion sampler knob.
+ * It never exempts string content: PEM blocks are still refused inside allowed
+ * fields.
+ */
+export function assertNoSecrets(
+  value: unknown,
+  path = "$",
+  opts: { allow?: readonly string[] } = {},
+): void {
+  const allow = opts.allow ?? [];
   if (typeof value === "string") {
     if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value)) {
       throw new Error(`manifest contains key material at ${path}`);
@@ -75,13 +87,15 @@ export function assertNoSecrets(value: unknown, path = "$"): void {
     return;
   }
   if (Array.isArray(value)) {
-    value.forEach((item, index) => assertNoSecrets(item, `${path}[${index}]`));
+    value.forEach((item, index) => assertNoSecrets(item, `${path}[${index}]`, opts));
     return;
   }
   if (typeof value === "object" && value !== null) {
     for (const [key, child] of Object.entries(value)) {
-      if (FORBIDDEN_FIELD.test(key)) throw new Error(`manifest contains forbidden field ${path}.${key}`);
-      assertNoSecrets(child, `${path}.${key}`);
+      if (!allow.includes(key) && FORBIDDEN_FIELD.test(key)) {
+        throw new Error(`manifest contains forbidden field ${path}.${key}`);
+      }
+      assertNoSecrets(child, `${path}.${key}`, opts);
     }
   }
 }

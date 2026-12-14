@@ -74,3 +74,23 @@ test("serialization is stable and re-checked for secrets", () => {
   const hostile = { ...entry, leak: { api_key: "k" } } as unknown as typeof entry;
   assert.throws(() => serializeManifest([hostile]), /forbidden field/);
 });
+
+test("a plain 'seed' is still refused; the documented samplerSeed exemption is narrow", () => {
+  // Key-material seed whatever it is called.
+  assert.throws(() => assertNoSecrets({ seed: "abc" }), /forbidden field/);
+  assert.throws(() => assertNoSecrets({ seed_phrase: "abc" }), /forbidden field/);
+  assert.throws(() => assertNoSecrets({ mnemonic: "abc" }), /forbidden field/);
+  // A diffusion sampler knob is a documented, explicit exemption only.
+  assert.throws(() => assertNoSecrets({ samplerSeed: 42 }), /forbidden field/);
+  assert.doesNotThrow(() => assertNoSecrets({ samplerSeed: 42 }, "$", { allow: ["samplerSeed"] }));
+  // The exemption does not cover string content in the same object.
+  assert.throws(
+    () =>
+      assertNoSecrets(
+        { samplerSeed: 42, note: "-----BEGIN PRIVATE KEY-----\nx\n" },
+        "$",
+        { allow: ["samplerSeed"] },
+      ),
+    /key material/,
+  );
+});
