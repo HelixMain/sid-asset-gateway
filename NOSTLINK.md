@@ -5,7 +5,9 @@
 short, binding layer. If code and this file disagree, this file wins —
 fix the code or get the owner to amend this file. Never silently drift.
 
-Version: 1.0 · 2026-12-30 · Owner-approved constraints, consolidated.
+Version: 1.1 · 2026-12-31 · Owner-approved constraints, consolidated.
+(v1.1: Crucible verification layer adopted behind the QA gate, §8/§12;
+Mycelium pattern mining §13, auto-apply OFF, no cycle timer.)
 
 ## 1. What NostLink is
 
@@ -127,6 +129,22 @@ Phone service = tier 1, social = tier 2, full business = top tier.
 - **QA gate:** builder uses anti-slop/UI-UX/specialist modules, then a
   SEPARATE security/anti-slop checker verifies formatting, layout,
   links, tenant isolation before done. Checker ≠ builder. No slop out.
+  **Crucible makes the verdict falsifiable (adopted 2026-12-31):**
+  builder asserts each done-claim with an executable falsifier
+  (`claim.build`, kind 47001; vacuous falsifiers refused); checkers
+  commit blind first (47008, ALL commitments before ANY reveal —
+  sequential commit-reveal caps `n_eff` ≈2.16 and never reaches
+  Supported), then probe + attest signed with `blind_nonce` (47002).
+  Gate = **3 fresh independent checkers** (2 fresh reach only
+  `n_eff` ≈1.96 < `min_n_eff` 2.0; 2 suffice only with earned
+  calibration). Same model/host/transcript = discounted toward one
+  witness. Only resolve verdict **`Supported`** may be reported done;
+  `Contested` → back to builder with dissent, `Insufficient` = gate
+  never ran, `Decayed` = recheck. Enforce mechanically:
+  `crucible/nostlink/scripts/qa-gate-check.py` exits 0 only on
+  Supported, fail-closed otherwise. Flow doc:
+  `crucible/docs/nostlink-qa-gate.md`. Never set
+  `CRUCIBLE_ALLOW_DEMO_KEYS` in HQ seats; agents sign with own keys.
 - **Definition of done:** AAA+ enterprise, turnkey, wired end-to-end,
   tested live, committed, secret-swept, pushed (reconcile remote HEAD
   first — gh-push rewrites SHAs), owner real-phone proof for caller/
@@ -169,7 +187,7 @@ KYC, legal/payment decisions, VoiceBit submission, outreach batches,
 domain purchase, anti-spam enablement, relay opening. Everything else
 necessary: just do it, silently, and report what still needs doing.
 
-## 12. Coordination + memory layers (2026-12-31)
+## 12. Coordination + memory + verification layers (2026-12-31)
 
 - **Waggle** (`HelixMain/agentic-waggle`, Contabo
   `/opt/helixmain/repos/agentic-waggle`): live stigmergic coordination —
@@ -188,3 +206,62 @@ necessary: just do it, silently, and report what still needs doing.
   layer, wiring in progress). CARD = truth, SID = identity,
   Waggle = live coordination, Iranti = memory. No layer substitutes
   for another.
+- **Crucible** (`HelixMain/crucible`, Contabo
+  `/opt/helixmain/repos/crucible`): verification/falsification layer
+  behind the QA gate (§8) — builder asserts with an executable
+  falsifier (kind 47001), separate checkers commit blind (47008,
+  all commits before any reveal) then attest (47002), resolve gates
+  done; only `Supported` is done, 3 fresh independent checkers
+  required, `n_eff` discounts same-model herding. Roster policy
+  `nostlink/policy.json` (13 registry agents, `min_n_eff` 2.0,
+  verified-blind required, owner = oracle authority kind 47010;
+  regenerate roster on mint/retire). Kinds 47001–47010 live on the
+  closed relay via allowlist patch
+  `nostlink/buzz-crucible-allowlist.patch`; patched image
+  `nostlink/buzz:0.4.0-crucible` deployed 2026-12-31 (live probe
+  10/10, rollback = stock image tag; deploy notes
+  `docs/buzz-allowlist.md`). If publish fails, keep the signed log
+  locally and fail closed. MCP server `mcp/crucible-mcp.mjs` for
+  checker seats. CARD = truth, SID = identity, Waggle =
+  coordination, Iranti = memory, Crucible = entitled-to-believe.
+  No layer substitutes for another.
+
+## 13. Mycelium — pattern mining (2026-12-31)
+
+- **What:** agents leave traces; miners surface recurring workflows,
+  failure bursts, cross-agent patterns; findings wait for review.
+  CARD = truth, SID = identity, Waggle = live coordination,
+  Iranti = memory, Mycelium = pattern mining. No layer substitutes.
+- **Live:** https://mycelium.nostlink.duckdns.org/ — owner-only basic
+  auth (user `owner`, password root-only
+  `/root/.nostlink-mycelium-basic-auth.txt` on Contabo, rotated
+  2026-12-31), gateway loopback-only `127.0.0.1:8811`
+  (`helix-mycelium.service`, DB `/opt/helixmain/data/mycelium/`),
+  never public without the auth edge. DuckDNS wildcard covers the
+  subdomain; no new DNS record needed.
+- **Auto-apply OFF by default (hard rule):** a cycle never applies a
+  finding unless the operator opts in with `--auto-apply` or
+  `MYCELIUM_AUTO_APPLY=1`. Skipped high-confidence findings report as
+  `auto_apply_skipped`. No cycle timer is enabled; enabling one keeps
+  `MYCELIUM_AUTO_APPLY=0` unless owner says otherwise. Cycle-timer
+  proposal (NOT enabled, owner decision pending):
+  `mycelium-cycle-proposal-2026-12-31.md` in the QA-gate workspace
+  packet / HQ packet — proposal only until owner says enable.
+- **Tenant isolation (hard rule):** every trace/finding carries a
+  `tenant` (default `nostlink`, `MYCELIUM_TENANT`); agent npub rides
+  in `agent`. Reads, gateway lists, and mining are tenant-scoped —
+  cross-tenant mining must never leak one client's patterns to
+  another. `tenant="*"` is explicit internal all-tenants only.
+- **Trading trimmed:** dashboard wallets/picks/pools/council/
+  on-device/wallet-AR views deleted; gateway council/picks/
+  pool-health/predictions/wallet/token/vetoes routes removed;
+  trading miners deregistered — only the 4 agent-ops miners run
+  (recurring_workflow, anomaly, cross_agent, opportunity). Trading
+  modules remain in-tree unregistered; do not re-register without
+  owner word.
+- **Repos:** `HelixMain/mycelium` (private, creation+push packet in
+  HQ Handoffs `mycelium-push-packet-2026-12-31.md`, HEAD `837b375`)
+  + `HelixMain/mycelium-tools` (substrate, HEAD `c9628af`).
+  Contabo clones `/opt/helixmain/repos/mycelium{,-tools}`.
+  NostLink palette (ink/coral/amber/paper), no vendor/model names
+  on public surfaces.
