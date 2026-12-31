@@ -1,5 +1,7 @@
 # sid-asset-gateway
 
+> **NostLink** — part of the NostLink ecosystem. Read [NOSTLINK.md](NOSTLINK.md) (the binding eco manual) and [AGENTS.md](AGENTS.md) before building anything here. Brand palette: ink `#0B2E35` · coral `#FF5A3C` · amber `#FFC24B` · paper `#F7F3EA`.
+
 SID asset gateway: content-addressed asset storage behind one interface,
 with per-asset provenance/licence/consent metadata, per-company tenancy,
 and signed public bundles versus private assets (see `docs/authz.md` for
